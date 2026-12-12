@@ -94,14 +94,15 @@ export function speakPhrases(phrases: { segments: Segment[]; intonation?: "state
 /** Say text: IPA, or words read as `lang` (English unless said). */
 export async function speakText(text: string, o: { ipa: boolean; lang?: Lang; dialect?: ArabicDialect; body: BodyMix; rate: number; f0: number }): Promise<SpokenPlan | null> {
   if (!text.trim()) return null;
+  // Route by Arabic letters, not by marks or punctuation alone: a pasted fatha or Arabic
+  // comma should not unexpectedly change the language path.
   const hasArabic = [...text].some((c) => {
     const cp = c.codePointAt(0) ?? 0;
-    return (cp >= 0x0600 && cp <= 0x06ff) || (cp >= 0xfb50 && cp <= 0xfdff) || (cp >= 0xfe70 && cp <= 0xfeff);
+    return (cp >= 0x0621 && cp <= 0x063a) || (cp >= 0x0641 && cp <= 0x064a) || cp === 0x0671 || (cp >= 0xfb50 && cp <= 0xfdff) || (cp >= 0xfe80 && cp <= 0xfefc);
   });
   let phrases: Phrase[];
   if (o.ipa) phrases = ipaToPhrases(text);
-  else if (o.lang === "tr") phrases = turkishPhrases(text);
-  else if (o.lang === "ar" && hasArabic) {
+  else if (hasArabic) {
     try {
       await g2p.load();
     } catch {
@@ -109,6 +110,7 @@ export async function speakText(text: string, o: { ipa: boolean; lang?: Lang; di
     }
     phrases = textToPhrases(text, o.dialect);
   }
+  else if (o.lang === "tr") phrases = turkishPhrases(text);
   else if (o.lang === "fi") phrases = finnishPhrases(text);
   else {
     try {
@@ -121,7 +123,7 @@ export async function speakText(text: string, o: { ipa: boolean; lang?: Lang; di
   if (!phrases.length) return null;
   return speakPhrases(phrases, {
     ...o,
-    englishSpeech: o.ipa || (o.lang ?? "en") === "en" || (o.lang === "ar" && !hasArabic),
+    englishSpeech: o.ipa || (!hasArabic && ((o.lang ?? "en") === "en" || o.lang === "ar")),
   });
 }
 

@@ -372,7 +372,11 @@ pub fn lyrics_in_with_dialect(
         Lang::En | Lang::Ar => &english,
     };
     let front_ends: [&dyn FrontEnd; 7] = [&Pinyin, latin, &Korean, &Russian, &Japanese, &Mandarin(zh), &arabic];
-    let input = super::finnish::normalize_nfc(text);
+    let input = if lang == Lang::Fi {
+        super::finnish::normalize_nfc(text)
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    };
     let mut out = read_lyrics(&input, &front_ends);
     if lang == Lang::Fi { super::finnish::adjust_boundaries(&mut out); }
     out
