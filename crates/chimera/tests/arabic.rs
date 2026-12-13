@@ -176,6 +176,51 @@ fn arabic_tts_preserves_question_punctuation_and_mixed_english_words() {
 }
 
 #[test]
+fn mixed_speech_keeps_the_selected_latin_front_end_around_arabic() {
+    let g2p = EnglishG2P::new();
+    let tr = arabic::text_to_phrases_with_lang("çok güzel كَتَبَ", &g2p, ArabicDialect::Msa, Lang::Tr);
+    let expected_tr = chimera::phonetics::turkish::to_phrases("çok güzel");
+    assert_eq!(ipa(&tr[0].segments[..expected_tr[0].segments.len()]), ipa(&expected_tr[0].segments));
+
+    let fi = arabic::text_to_phrases_with_lang("hyvää yötä كَتَبَ", &g2p, ArabicDialect::Msa, Lang::Fi);
+    let expected_fi = chimera::phonetics::finnish::to_phrases("hyvää yötä");
+    assert_eq!(ipa(&fi[0].segments[..expected_fi[0].segments.len()]), ipa(&expected_fi[0].segments));
+
+    let en = arabic::text_to_phrases_with_lang("potato 12 كَتَبَ", &g2p, ArabicDialect::Msa, Lang::En);
+    let expected_en = g2p.to_phrases("potato 12");
+    assert_eq!(ipa(&en[0].segments[..expected_en[0].segments.len()]), ipa(&expected_en[0].segments));
+
+    let tr_digits = arabic::text_to_phrases_with_lang("1٢ كَتَبَ", &g2p, ArabicDialect::Msa, Lang::Tr);
+    let expected_digits = chimera::phonetics::turkish::to_phrases("12");
+    assert_eq!(ipa(&tr_digits[0].segments[..expected_digits[0].segments.len()]), ipa(&expected_digits[0].segments));
+}
+
+#[test]
+fn arabic_letter_detection_uses_the_reader_for_borrowed_letters_and_ignores_marks() {
+    for word in ["پُپْ", "گُگُ"] {
+        assert!(arabic::is_letter(word.chars().next().unwrap()));
+        assert!(!arabic::word_segments(word, ArabicDialect::Msa).is_empty());
+    }
+    for c in ['﴿', 'ﱠ', '\u{064e}', '،'] {
+        assert!(!arabic::is_letter(c), "U+{:04X}", c as u32);
+    }
+}
+
+#[test]
+fn arabic_digits_are_normalized_before_number_expansion() {
+    for digits in ["١٢", "۱۲", "1٢"] {
+        let phrases = arabic::text_to_phrases_with_lang(digits, &EnglishG2P::new(), ArabicDialect::Msa, Lang::Ar);
+        assert!(phrases.iter().any(|p| p.words.iter().any(|w| w == "twelve")), "{digits}");
+    }
+}
+
+#[test]
+fn long_repeated_consonant_runs_are_compacted_in_linear_scans() {
+    let text = "ب".repeat(300_000);
+    assert_eq!(arabic::word_segments(&text, ArabicDialect::Msa).len(), 599_999);
+}
+
+#[test]
 fn marked_waw_and_ordinary_alif_lam_keep_their_phones() {
     assert_eq!(ipa(&arabic::word_segments("\u{642}\u{64f}\u{648}\u{64e}\u{651}\u{629}\u{64c}", ArabicDialect::Msa)), ["q", "u", "w", "a", "t", "u", "n"]);
     assert_eq!(ipa(&arabic::word_segments("\u{627}\u{650}\u{644}\u{0652}\u{62a}\u{64e}\u{642}\u{64e}\u{649}", ArabicDialect::Msa)), ["i", "l", "t", "a", "q", "a"]);

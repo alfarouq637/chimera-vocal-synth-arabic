@@ -166,6 +166,8 @@ export interface Segment {
   aspirated?: boolean;
   /** how long an aspirated stop aspirates (s); unset: 50 ms */
   vot?: number;
+  /** shorten the transition ramp for a consonant (s); unset: the planner chooses */
+  shortRamp?: boolean;
   /** a vowel said with the velum lowered (IPA combining tilde) */
   nasalized?: boolean;
   /** a consonant with a secondary palatal gesture, the tongue body raised and fronted (IPA ʲ) */

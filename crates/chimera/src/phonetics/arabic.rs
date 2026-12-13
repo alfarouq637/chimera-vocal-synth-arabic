@@ -11,8 +11,8 @@
 //! commonest function words ([`COMMON`]). The dialect changes only the consonants whose everyday
 //! pronunciations differ.
 
-use super::english::{EnglishG2P, Phrase, expand_numbers};
-use super::syllables::FrontEnd;
+use super::english::{EnglishG2P, Phrase};
+use super::syllables::{FrontEnd, Lang};
 use super::{Intonation, Segment, Syllable};
 use serde::{Deserialize, Serialize};
 
@@ -244,16 +244,29 @@ fn glyphs(word: &str) -> Vec<Glyph> {
             out.push(Glyph { letter: c, vowel: None, tanwin: false, sukun: false, shadda: false, dagger: false, at });
         });
     }
-    // three or more of one bare vowel letter are one
+    // Compact long runs in one forward scan. Repeated consonants remain distinct; three or more
+    // bare weak letters are one held vowel/glide (حلوووو, يااااا).
+    let mut compact = Vec::with_capacity(out.len());
     let mut i = 0;
     while i < out.len() {
-        let run = out[i..].iter().take_while(|g| g.letter == out[i].letter && g.bare()).count();
-        if run >= 3 && is_weak(out[i].letter) {
-            out.drain(i + 1..i + run);
+        let g = out[i];
+        if is_weak(g.letter) && g.bare() {
+            let mut end = i + 1;
+            while end < out.len() && out[end].letter == g.letter && out[end].bare() {
+                end += 1;
+            }
+            if end - i >= 3 {
+                compact.push(g);
+            } else {
+                compact.extend_from_slice(&out[i..end]);
+            }
+            i = end;
+        } else {
+            compact.push(g);
+            i += 1;
         }
-        i += 1;
     }
-    out
+    compact
 }
 
 fn consonant(c: char, dialect: ArabicDialect) -> &'static str {
@@ -1357,16 +1370,24 @@ fn normalize_digits(text: &str) -> String {
         .collect()
 }
 
-/// Mixed-script text-to-speech. Arabic tokens are always sent through the Arabic articulatory
-/// front end; Latin tokens keep the existing English G2P and allophone pass.
+/// Mixed-script text-to-speech with English as the Latin-script reader.
 pub fn text_to_phrases(text: &str, g2p: &EnglishG2P, dialect: ArabicDialect) -> Vec<Phrase> {
+    text_to_phrases_with_lang(text, g2p, dialect, Lang::En)
+}
+
+/// Mixed-script speech. Arabic words use this front end; Latin runs use the selected language.
+pub fn text_to_phrases_with_lang(
+    text: &str,
+    g2p: &EnglishG2P,
+    dialect: ArabicDialect,
+    lang: Lang,
+) -> Vec<Phrase> {
     let mut phrases = Vec::new();
     let mut segments = Vec::new();
     let mut words = Vec::new();
     let mut latin = String::new();
-    let normalized = expand_numbers(&text.replace('’', "'"));
-    let normalized = normalize_digits(&normalized);
-    let normalized = expand_numbers(&normalized);
+    // Normalize both Arabic-Indic digit sets before the selected Latin front end expands numbers.
+    let normalized = normalize_digits(&text.replace('’', "'"));
     let mut chars = normalized.chars().peekable();
     let mut delimiter = String::new();
 
@@ -1402,7 +1423,12 @@ pub fn text_to_phrases(text: &str, g2p: &EnglishG2P, dialect: ArabicDialect) -> 
             latin.clear();
             return;
         }
-        for phrase in g2p.to_phrases(latin) {
+        let latin_phrases = match lang {
+            Lang::Tr => super::turkish::to_phrases(latin),
+            Lang::Fi => super::finnish::to_phrases(latin),
+            Lang::En | Lang::Ar => g2p.to_phrases(latin),
+        };
+        for phrase in latin_phrases {
             segments.extend(phrase.segments);
             words.extend(phrase.words);
         }
@@ -1410,6 +1436,14 @@ pub fn text_to_phrases(text: &str, g2p: &EnglishG2P, dialect: ArabicDialect) -> 
     };
 
     while let Some(c) = chars.next() {
+        // Keep decimal and grouping marks inside the selected front end's number token.
+        if matches!(c, '.' | ',')
+            && latin.chars().last().is_some_and(|p| p.is_ascii_digit())
+            && chars.peek().is_some_and(|n| n.is_ascii_digit())
+        {
+            latin.push(c);
+            continue;
+        }
         if is_punct(c) {
             flush_latin(&mut latin, &mut segments, &mut words);
             delimiter.push(c);

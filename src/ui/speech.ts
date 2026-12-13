@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { inPlugin } from "../audio/pluginBridge.ts";
 import type { ArabicDialect, BodyMix } from "../wasm/types.ts";
-import { EnglishG2P, MandarinLexicon, finnishPhrases, textToPhrases, turkishPhrases, type Lang, type Phrase } from "../wasm/engine.ts";
+import { EnglishG2P, MandarinLexicon, textToPhrases, type Lang, type Phrase } from "../wasm/engine.ts";
 import { tokenizeIpa } from "../wasm/engine.ts";
 import { planPhrases, type Plan, type Segment } from "../wasm/engine.ts";
 import { engine } from "../audio/AudioEngine.ts";
@@ -94,36 +94,22 @@ export function speakPhrases(phrases: { segments: Segment[]; intonation?: "state
 /** Say text: IPA, or words read as `lang` (English unless said). */
 export async function speakText(text: string, o: { ipa: boolean; lang?: Lang; dialect?: ArabicDialect; body: BodyMix; rate: number; f0: number }): Promise<SpokenPlan | null> {
   if (!text.trim()) return null;
-  // Route by Arabic letters, not by marks or punctuation alone: a pasted fatha or Arabic
-  // comma should not unexpectedly change the language path.
-  const hasArabic = [...text].some((c) => {
-    const cp = c.codePointAt(0) ?? 0;
-    return (cp >= 0x0621 && cp <= 0x063a) || (cp >= 0x0641 && cp <= 0x064a) || cp === 0x0671 || (cp >= 0xfb50 && cp <= 0xfdff) || (cp >= 0xfe80 && cp <= 0xfefc);
-  });
   let phrases: Phrase[];
   if (o.ipa) phrases = ipaToPhrases(text);
-  else if (hasArabic) {
-    try {
-      await g2p.load();
-    } catch {
-      // dictionary unavailable: the letter-to-sound rules still work
-    }
-    phrases = textToPhrases(text, o.dialect);
-  }
-  else if (o.lang === "tr") phrases = turkishPhrases(text);
-  else if (o.lang === "fi") phrases = finnishPhrases(text);
   else {
-    try {
-      await g2p.load();
-    } catch {
-      // dictionary unavailable: the letter-to-sound rules still work
+    if ((o.lang ?? "en") === "en" || o.lang === "ar") {
+      try {
+        await g2p.load();
+      } catch {
+        // dictionary unavailable: the letter-to-sound rules still work
+      }
     }
-    phrases = g2p.toPhrases(text);
+    phrases = textToPhrases(text, o.dialect, o.lang ?? "en");
   }
   if (!phrases.length) return null;
   return speakPhrases(phrases, {
     ...o,
-    englishSpeech: o.ipa || (!hasArabic && ((o.lang ?? "en") === "en" || o.lang === "ar")),
+    englishSpeech: o.ipa || (o.lang ?? "en") === "en" || o.lang === "ar",
   });
 }
 
