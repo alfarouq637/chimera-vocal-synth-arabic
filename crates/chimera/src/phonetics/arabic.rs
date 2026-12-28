@@ -162,8 +162,20 @@ fn starts(c: char) -> bool {
     is_letter(c)
 }
 
-fn continues(c: char) -> bool {
+/// A character the reader keeps inside an Arabic word (letters, marks, joiners, tatweel and
+/// supported presentation forms). Speak uses this same predicate when it splits script runs.
+pub fn is_word_character(c: char) -> bool {
     fold(c, |_| {})
+}
+
+fn continues(c: char) -> bool {
+    is_word_character(c)
+}
+
+/// Whether the reader will find at least one Arabic word in the text. Script punctuation and
+/// presentation-form marks alone do not count.
+pub fn has_readable_word(text: &str) -> bool {
+    text.chars().any(is_letter)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

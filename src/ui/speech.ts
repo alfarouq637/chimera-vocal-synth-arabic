@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { inPlugin } from "../audio/pluginBridge.ts";
 import type { ArabicDialect, BodyMix } from "../wasm/types.ts";
-import { EnglishG2P, MandarinLexicon, hasHan, isMandarinText, speakPhrases as readText, type DialectPreset, type Lang, type Phrase } from "../wasm/engine.ts";
+import { EnglishG2P, MandarinLexicon, hasArabicText, hasHan, isMandarinText, speakPhrases as readText, type DialectPreset, type Lang, type Phrase } from "../wasm/engine.ts";
 import { tokenizeIpa } from "../wasm/engine.ts";
 import { planPhrases, type Plan, type Segment } from "../wasm/engine.ts";
 import { engine } from "../audio/AudioEngine.ts";
@@ -130,7 +130,7 @@ export async function speakText(text: string, o: { ipa: boolean; california?: bo
     // stopped or replaced while the dictionaries loaded (the first time, a download)
     if (token !== speakToken) return null;
     // California reads English text on its own; text with Mandarin or Arabic keeps the mixed reader
-    if (o.california && lang === "en" && !mandarin && !text.split("").some((c) => /\p{Script=Arabic}/u.test(c))) {
+    if (o.california && lang === "en" && !mandarin && !hasArabicText(text)) {
       const [spoken, plan] = g2p.readCalifornia(text, { body: o.body, f0: o.f0, rate: o.rate, t0: 0 });
       return spoken.length ? playPlan(spoken, plan) : null;
     }

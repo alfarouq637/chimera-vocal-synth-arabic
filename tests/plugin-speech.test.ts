@@ -11,8 +11,8 @@ await initEngine();
 // Stub playback so the speech entry points can run without the worklet bundler.
 let clock = 0;
 mock.module("../src/audio/AudioEngine.ts", () => ({ engine: { onPlanned: () => () => undefined, voiceClock: () => clock, schedule: () => 1 } }));
-const { EnglishG2P, MandarinLexicon, finnishPhrases, planPhrases, turkishPhrases } = await import("../src/wasm/engine.ts");
-const { followSpoken, spokenWordNow, currentPlan, speakText, transcribe } = await import("../src/ui/speech.ts");
+const { EnglishG2P, MandarinLexicon, finnishPhrases, hasArabicText, planPhrases, speakPhrases, turkishPhrases } = await import("../src/wasm/engine.ts");
+const { followSpoken, spokenWordNow, currentPlan, g2p: speechG2p, speakText, transcribe } = await import("../src/ui/speech.ts");
 const { wordSpans } = await import("../src/ui/words.ts");
 
 const g2p = new EnglishG2P();
@@ -153,4 +153,50 @@ test("Arabic is its own Rust Speak run and keeps the selected Latin reader", asy
   expect(mixed.words.map((w) => w.text)).toContain(arabic);
   expect(mixed.plan.segments.slice(0, en.plan.segments.length).map((s) => [s.ipa, s.t1 - s.t0]))
     .toEqual(en.plan.segments.map((s) => [s.ipa, s.t1 - s.t0]));
+});
+
+
+test("Speak uses the reader's Arabic continuation rules and leaves non-Arabic text untouched", () => {
+  const markedJoiner = "\u{0642}\u{0650}\u{0637}\u{064e}\u{200D}\u{0651}\u{0629}";
+  const presentationMark = "\u{0628}\u{FE76}\u{062A}\u{064e}";
+  for (const [word, doubled] of [[markedJoiner, true], [presentationMark, false]] as const) {
+    const phrase = speakPhrases(word, "ar")[0];
+    expect(phrase.words).toHaveLength(1);
+    expect(phrase.words[0]).toBe(word);
+    if (doubled) expect(phrase.segments.some((s) => s.ipa === "t\u{02E4}" && (s.dur ?? 0) >= 0.24)).toBe(true);
+  }
+  expect(hasArabicText("Hello \u{FC60}")).toBe(false);
+  expect(hasArabicText(`Hello ${markedJoiner}`)).toBe(true);
+
+  const arabic = "\u{0643}\u{064e}\u{062a}\u{064e}\u{0628}\u{064e}";
+  for (const lang of ["en", "tr", "es", "fi", "ar"] as const) {
+    for (const text of ["potato. \u{4F60}\u{597D}.", "first\nsecond."]) {
+      const alone = speakPhrases(text, lang);
+      const mixed = speakPhrases(`${text} ${arabic}`, lang);
+      expect(mixed.slice(0, alone.length)).toEqual(alone);
+    }
+  }
+});
+
+test("California stays enabled when an unsupported presentation-form mark follows English", async () => {
+  const original = speechG2p.readCalifornia;
+  let called = false;
+  speechG2p.readCalifornia = ((...args) => {
+    called = true;
+    return original.apply(speechG2p, args);
+  }) as typeof speechG2p.readCalifornia;
+  try {
+    const spoken = await speakText("Hello \u{FC60}", { ipa: false, california: true, lang: "en", body: male, rate: 1, f0: 110 });
+    expect(spoken).not.toBeNull();
+  } finally {
+    speechG2p.readCalifornia = original;
+  }
+  expect(called).toBe(true);
+});
+
+test("Speak normalizes Arabic decimal and question punctuation for the selected reader", () => {
+  expect(speakPhrases("\u{0663}\u{066B}\u{0660}\u{0665}", "fi")).toEqual(finnishPhrases("3,05"));
+  const question = speakPhrases("\u{0661}\u{0662}\u{061F}", "fi")[0];
+  expect(question.intonation).toBe("question");
+  expect(question.pause).toBe(0.35);
 });

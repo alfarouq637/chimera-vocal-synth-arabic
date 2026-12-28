@@ -206,6 +206,11 @@ export function isMandarinText(text: string, lang: Lang = "en"): boolean {
   return call("zhText", { text, lang });
 }
 
+/** Whether the Arabic reader finds a word in this text, using the same fold rules as Speak and Sing. */
+export function hasArabicText(text: string): boolean {
+  return call("arText", { text });
+}
+
 // ------------------------------------------------------------------ planning
 
 export interface PlanOptions {

@@ -205,6 +205,8 @@ fn dispatch(st: &mut State, req: &Value) -> Res {
         // whether Speak reads Mandarin in the text with the chip `lang` (Han characters, or a line
         // of toned pinyin)
         "zhText" => to_json(&chimera::phonetics::speak::is_mandarin_text(&arg::<String>(req, "text")?, arg::<Option<Lang>>(req, "lang")?.unwrap_or_default())),
+        // whether the Arabic reader finds a word in the text (not merely Arabic punctuation/marks)
+        "arText" => to_json(&chimera::phonetics::arabic::has_readable_word(&arg::<String>(req, "text")?)),
         // ---------------------------------------------------------------- creatures
         "creaturePreview" => {
             let id: String = arg(req, "id")?;
