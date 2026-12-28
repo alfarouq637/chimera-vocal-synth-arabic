@@ -1,6 +1,6 @@
 /** Engine types as the UI sees them (the JSON shapes of the Rust engine's serde types). */
 export type ArticKey = "jaw" | "tbX" | "tbY" | "ttX" | "ttY" | "ttCurl" | "root" | "lipAp" | "lipProt" | "lipWidth" | "labiodental" | "velum" | "larynx" | "epilarynx" | "ventricular" | "lateral" | "dorsum";
-export type SourceKey = "abduction" | "closure" | "breath" | "f0" | "vibrato";
+export type SourceKey = "abduction" | "closure" | "breath" | "f0" | "vibrato" | "contact" | "creak" | "aspiration" | "fauces";
 export type ControlKey = ArticKey | SourceKey;
 
 export interface Gesture {
@@ -46,11 +46,13 @@ export interface HumanArtic {
 
 /**
  * A body between the three calibrated ones (mirrors the engine's BodyMix): `female` from the adult
- * male (0) to the adult female (1), `child` from adult (0) to child (1).
+ * male (0) to the adult female (1), `child` from adult (0) to child (1), and `length` the tract's
+ * scale (absent = 1, the blend's own; the voice presets set it).
  */
 export interface BodyMix {
   female: number;
   child: number;
+  length?: number;
 }
 
 export interface HumanBody {
@@ -167,6 +169,8 @@ export interface Segment {
   vot?: number;
   /** tighten the glottal closing ramp on an aspirated stop with a short `vot` (Finnish unaspirated /p t̪ k/) */
   shortRamp?: boolean;
+  /** a vowel coloured by an adjacent emphatic consonant in Arabic */
+  pharyngealized?: boolean;
   /** a vowel said with the velum lowered (IPA combining tilde) */
   nasalized?: boolean;
   /** a consonant with a secondary palatal gesture, the tongue body raised and fronted (IPA ʲ) */

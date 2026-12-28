@@ -15,8 +15,9 @@ import { hasHan, lyricsToSyllables, type ArabicDialect, type DialectPreset, type
 import { planSong, planNoteOn, planNoteOff, planMelisma } from "../wasm/engine.ts";
 import { EXHALE_LABEL } from "../wasm/engine.ts";
 import type { Gesture } from "../wasm/types.ts";
-import { nearestBody, type BodyMix } from "./body.ts";
-import { TUNES } from "../song/tunes.ts";
+import { registerOf, type BodyMix } from "./body.ts";
+import type { BodyName } from "../worklet/protocol.ts";
+import { isLatin, TUNES } from "../song/tunes.ts";
 import { fitSong, la } from "../song/fit.ts";
 
 /** A note on the piano roll, on the voice clock (s); t1 is null while it is held. */
@@ -98,6 +99,9 @@ function kept(): { lyrics: string; lang: Lang; dialect: DialectPreset; arabicDia
 }
 
 const atLoad = kept();
+/** Sing's vibrato depth on held vowels until the player (or a voice preset) changes it (cents) */
+export const DEFAULT_VIBRATO = 35;
+
 /** the player's words and their language while a demo song's are in the lyrics */
 let ownWords: { lyrics: string; lang: Lang } | null = null;
 
@@ -108,7 +112,7 @@ export const useSing = create<SingState>((set, get) => ({
   arabicDialect: atLoad.arabicDialect,
   syllables: lyricsToSyllables(atLoad.lyrics, atLoad.lang, atLoad.dialect, atLoad.arabicDialect),
   cursor: 0,
-  vibrato: 35,
+  vibrato: DEFAULT_VIBRATO,
   tune: atLoad.tune,
   tempo: atLoad.tempo,
   key: atLoad.key,
@@ -154,16 +158,18 @@ export const useSing = create<SingState>((set, get) => ({
     else engine.setSungVibrato(cents);
   },
   setTune: (id) => {
-    const words = TUNES.find((t) => t.id === id)?.lyrics;
+    const song = TUNES.find((t) => t.id === id);
+    const words = song?.lyrics;
     const { lyrics, lang } = get();
     const asWritten = TUNES.some((t) => t.lyrics === lyrics);
     if (words !== undefined) {
-      // a demo song brings its words, in English or a script of its own; the player's own words
-      // and language come back with a mood
+      // a demo song brings its words; one in a Latin-script language sets EN/TR/ES/FI to it (another
+      // script is read by its own front end, so the language stays as chosen). The player's own
+      // words and language come back with a mood
       if (!asWritten) ownWords = { lyrics, lang };
-      const demoLang: Lang = [...words].some((c) => /\p{Script=Arabic}/u.test(c)) ? "ar" : "en";
-      if (lyrics !== words || lang !== demoLang) {
-        set({ lang: demoLang });
+      const read: Lang = song?.lang === "ar" ? "ar" : isLatin(song?.lang) ? song.lang : lang;
+      if (lyrics !== words || lang !== read) {
+        set({ lang: read });
         get().setLyrics(words);
       }
     } else if (asWritten && ownWords !== null) {
@@ -426,7 +432,7 @@ engine.onPlanned((m) => {
  * meanwhile), at the chosen tempo and key; empty lyrics sing it on "la". Resolves whether it is
  * singing. `hooks` follow the run: onStart only once nothing can cancel it before it's sent.
  */
-export async function playTune(id: string, body: BodyMix, ready?: () => Promise<void>, hooks: TuneHooks = {}): Promise<boolean> {
+export async function playTune(id: string, body: BodyMix, ready?: () => Promise<void>, hooks: TuneHooks = {}, register: BodyName | null = null): Promise<boolean> {
   const tune = TUNES.find((t) => t.id === id);
   if (!tune) return false;
   stopSinging();
@@ -445,7 +451,7 @@ export async function playTune(id: string, body: BodyMix, ready?: () => Promise<
   // read again: the dictionary may have arrived since the words were typed
   const own = lyricsToSyllables(st.lyrics, st.lang, st.dialect, st.arabicDialect);
   const words = own.length ? own : lyricsToSyllables(la(tune), st.lang, st.dialect, st.arabicDialect);
-  const shift = tune.octave[nearestBody(body)] * 12 + st.key;
+  const shift = tune.octave[registerOf(body, register)] * 12 + st.key;
   // a demo song's own words, unedited: a syllable to each note as written (as `chimera render song`)
   const { notes, from } =
     tune.lyrics !== undefined && tune.phrases.length === 1 && st.lyrics === tune.lyrics && own.length

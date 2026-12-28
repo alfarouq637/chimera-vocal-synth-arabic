@@ -666,11 +666,20 @@ struct Before {
 
 /// The nouns that begin with hamzat al-waṣl, alone or with a dual ending or a pronoun on them
 /// (اسمي، ابنه، امرأة). Words that only begin the same way do not (أسماء، أبناء، أمريكا).
+fn letters_match(gs: &[Glyph], expected: &str) -> bool {
+    let mut chars = expected.chars();
+    gs.len() == expected.chars().count()
+        && gs.iter().all(|g| chars.next().is_some_and(|c| g.letter == c || (g.letter == '\u{0671}' && c == '\u{0627}')))
+}
+
 fn wasl_noun(gs: &[Glyph]) -> bool {
-    const NOUNS: [&str; 13] = ["اسم", "ابن", "ابنة", "ابنت", "امرأة", "امرأت", "امرؤ", "اثنان", "اثنين", "اثنتان", "اثنتين", "اثنا", "اثني"];
-    const ENDINGS: [&str; 14] = ["", "ي", "ه", "ها", "هم", "هما", "هن", "ك", "كم", "كما", "كن", "نا", "ان", "ين"];
-    let letters: String = gs.iter().map(|g| if g.letter == 'ٱ' { 'ا' } else { g.letter }).collect();
-    NOUNS.iter().any(|noun| letters.strip_prefix(noun).is_some_and(|rest| ENDINGS.contains(&rest)))
+    const NOUNS: [&str; 13] = ["\u{0627}\u{0633}\u{0645}", "\u{0627}\u{0628}\u{0646}", "\u{0627}\u{0628}\u{0646}\u{0629}", "\u{0627}\u{0628}\u{0646}\u{062A}", "\u{0627}\u{0645}\u{0631}\u{0623}\u{0629}", "\u{0627}\u{0645}\u{0631}\u{0623}\u{062A}", "\u{0627}\u{0645}\u{0631}\u{0624}", "\u{0627}\u{062B}\u{0646}\u{0627}\u{0646}", "\u{0627}\u{062B}\u{0646}\u{064A}\u{0646}", "\u{0627}\u{062B}\u{0646}\u{062A}\u{0627}\u{0646}", "\u{0627}\u{062B}\u{0646}\u{062A}\u{064A}\u{0646}", "\u{0627}\u{062B}\u{0646}\u{0627}", "\u{0627}\u{062B}\u{0646}\u{064A}"];
+    const ENDINGS: [&str; 14] = ["", "\u{064A}", "\u{0647}", "\u{0647}\u{0627}", "\u{0647}\u{0645}", "\u{0647}\u{0645}\u{0627}", "\u{0647}\u{0646}", "\u{0643}", "\u{0643}\u{0645}", "\u{0643}\u{0645}\u{0627}", "\u{0643}\u{0646}", "\u{0646}\u{0627}", "\u{0627}\u{0646}", "\u{064A}\u{0646}"];
+    NOUNS.iter().any(|noun| {
+        let n = noun.chars().count();
+        gs.get(..n).is_some_and(|prefix| letters_match(prefix, noun))
+            && ENDINGS.iter().any(|ending| gs.get(n..).is_some_and(|tail| letters_match(tail, ending)))
+    })
 }
 
 /// An unmarked word of the form اسْتَفْعَلَ and its nouns (استمع، استخدام), which begin with hamzat
@@ -874,8 +883,7 @@ impl Reader<'_> {
             // before the doubled yāʾ or wāw that ends a word, its own vowel: the nisba (عربيّ،
             // عربيّة، عدوّ); not the first letter's (حيّ)
             'ي' | 'و' if next.shadda && i > self.shape.stem && {
-                let rest: String = gs[at + 1..].iter().map(|g| g.letter).collect();
-                ["", "ة", "ا", "ون", "ين", "ات", "ان"].contains(&rest.as_str())
+                ["", "\u{0629}", "\u{0627}", "\u{0648}\u{0646}", "\u{064A}\u{0646}", "\u{0627}\u{062A}", "\u{0627}\u{0646}"].iter().any(|ending| letters_match(&gs[at + 1..], ending))
             } =>
             {
                 Some(if next.letter == 'ي' { V::I } else { V::U })

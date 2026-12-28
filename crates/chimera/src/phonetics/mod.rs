@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod arabic;
 pub mod beatbox;
+pub mod california;
 pub mod durations;
 pub mod english;
 pub mod finnish;
