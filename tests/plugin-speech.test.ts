@@ -170,7 +170,7 @@ test("Speak uses the reader's Arabic continuation rules and leaves non-Arabic te
 
   const arabic = "\u{0643}\u{064e}\u{062a}\u{064e}\u{0628}\u{064e}";
   for (const lang of ["en", "tr", "es", "fi", "ar"] as const) {
-    for (const text of ["potato. \u{4F60}\u{597D}.", "first\nsecond."]) {
+    for (const text of ["potato. \u{4F60}\u{597D}.", "first\nsecond. \u{4F60}\u{597D}."]) {
       const alone = speakPhrases(text, lang);
       const mixed = speakPhrases(`${text} ${arabic}`, lang);
       expect(mixed.slice(0, alone.length)).toEqual(alone);
@@ -196,7 +196,41 @@ test("California stays enabled when an unsupported presentation-form mark follow
 
 test("Speak normalizes Arabic decimal and question punctuation for the selected reader", () => {
   expect(speakPhrases("\u{0663}\u{066B}\u{0660}\u{0665}", "fi")).toEqual(finnishPhrases("3,05"));
+  expect(speakPhrases("\u{0661}\u{066C}\u{0662}\u{0663}\u{0664}", "fi")).toEqual(finnishPhrases("1234"));
   const question = speakPhrases("\u{0661}\u{0662}\u{061F}", "fi")[0];
   expect(question.intonation).toBe("question");
   expect(question.pause).toBe(0.35);
+});
+
+test("Arabic stays inside Speak's whole phrase, keeping pinyin, question and Latin routing", () => {
+  const arabic = "\u{0643}\u{064e}\u{062a}\u{064e}\u{0628}\u{064e}";
+  const question = speakPhrases(`Did you say ${arabic} today?`, "en");
+  expect(question).toHaveLength(1);
+  expect(question[0].intonation).toBe("question");
+  expect(question[0].words).toContain(arabic);
+
+  const pinyin = speakPhrases(`ni3 ${arabic} hao3`, "en");
+  expect(pinyin).toHaveLength(1);
+  expect(pinyin[0].words).toContain(arabic);
+  expect(pinyin[0].words).toContain("ni3");
+  expect(pinyin[0].words).toContain("hao3");
+
+  const before = speakPhrases("potato. \u{4F60}\u{597D}.", "en");
+  const mixed = speakPhrases(`potato. ${arabic} \u{4F60}\u{597D}.`, "en");
+  expect(mixed).toHaveLength(2);
+  expect(mixed[0]).toEqual(before[0]);
+
+  expect(speakPhrases(`${arabic} ?`, "en")[0].intonation).toBe("question");
+  const fiQuestion = speakPhrases(`${arabic} 12\u{061F}`, "fi");
+  expect(fiQuestion).toHaveLength(1);
+  expect(fiQuestion[0].intonation).toBe("question");
+  expect(speakPhrases(`${arabic}-3`, "fi")[0].words).toContain("miinus");
+
+  const manySpaces = speakPhrases(`${arabic}${" ".repeat(32_000)}${arabic}`, "ar");
+  expect(manySpaces).toHaveLength(1);
+  expect(manySpaces[0].words).toEqual([arabic, arabic]);
+
+  const pastedShadda = speakPhrases("\u{0642}\u{0650}\u{0637}\u{FC60}\u{0629}", "ar");
+  expect(pastedShadda).toHaveLength(1);
+  expect(pastedShadda[0].words).toHaveLength(1);
 });

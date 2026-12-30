@@ -130,6 +130,10 @@ fn fold(c: char, mut put: impl FnMut(char)) -> bool {
         '\u{FE7A}' | '\u{FE7B}' => put(KASRA),
         '\u{FE7C}' | '\u{FE7D}' => put(SHADDA),
         '\u{FE7E}' | '\u{FE7F}' => put(SUKUN),
+        '\u{FC60}' => {
+            put(SHADDA);
+            put(FATHA);
+        }
         '\u{FE80}'..='\u{FEF4}' => {
             let mut at = 0xFE80;
             for &(letter, forms) in FORMS_B {
