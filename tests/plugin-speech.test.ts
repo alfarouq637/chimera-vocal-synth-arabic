@@ -156,7 +156,7 @@ test("Arabic is its own Rust Speak run and keeps the selected Latin reader", asy
 });
 
 
-test("Speak uses the reader's Arabic continuation rules and leaves non-Arabic text untouched", () => {
+test("Speak uses the reader's Arabic continuation rules", () => {
   const markedJoiner = "\u{0642}\u{0650}\u{0637}\u{064e}\u{200D}\u{0651}\u{0629}";
   const presentationMark = "\u{0628}\u{FE76}\u{062A}\u{064e}";
   for (const [word, doubled] of [[markedJoiner, true], [presentationMark, false]] as const) {
@@ -167,15 +167,29 @@ test("Speak uses the reader's Arabic continuation rules and leaves non-Arabic te
   }
   expect(hasArabicText("Hello \u{FC60}")).toBe(false);
   expect(hasArabicText(`Hello ${markedJoiner}`)).toBe(true);
+});
 
-  const arabic = "\u{0643}\u{064e}\u{062a}\u{064e}\u{0628}\u{064e}";
-  for (const lang of ["en", "tr", "es", "fi", "ar"] as const) {
-    for (const text of ["potato. \u{4F60}\u{597D}.", "first\nsecond. \u{4F60}\u{597D}."]) {
-      const alone = speakPhrases(text, lang);
-      const mixed = speakPhrases(`${text} ${arabic}`, lang);
-      expect(mixed.slice(0, alone.length)).toEqual(alone);
-    }
-  }
+test("Arabic stops do not inherit English speech timing", async () => {
+  const text = "\u{0641}\u{064e}\u{062A}\u{064e}\u{062D}\u{064e}";
+  const spoken = await say(text, "ar");
+  const phrases = speakPhrases(text, "ar");
+  const expected = planPhrases(phrases, { body: male, t0: 0, rate: 1, f0: 110, englishSpeech: false, lang: "ar" });
+  expect(spoken.plan.segments).toEqual(expected.segments);
+  expect(spoken.plan.gestures).toEqual(expected.gestures);
+  const english = planPhrases(phrases, { body: male, t0: 0, rate: 1, f0: 110, englishSpeech: true, lang: "ar" });
+  const aspiration = (plan: typeof expected) => plan.gestures.filter((g) => g.label === "aspiration").map((g) => g.targets.abduction);
+  expect(aspiration(spoken.plan)).not.toEqual(aspiration(english));
+});
+
+test("Arabic presentation marks and Muhammad ligature keep their pronunciation", () => {
+  const ligatureShadda = speakPhrases("\u{0628}\u{FC61}", "ar")[0];
+  const marked = speakPhrases("\u{0628}\u{064F}\u{0651}", "ar")[0];
+  expect(ligatureShadda.segments.map((s) => s.ipa)).toEqual(marked.segments.map((s) => s.ipa));
+  expect(ligatureShadda.segments.map((s) => s.dur)).toEqual(marked.segments.map((s) => s.dur));
+
+  const ligatureWord = speakPhrases("\u{0642}\u{064E}\u{0627}\u{0644}\u{064E} \u{FDF4}", "ar")[0];
+  const spelledWord = speakPhrases("\u{0642}\u{064E}\u{0627}\u{0644}\u{064E} \u{0645}\u{062D}\u{0645}\u{062F}", "ar")[0];
+  expect(ligatureWord.segments.map((s) => s.ipa)).toEqual(spelledWord.segments.map((s) => s.ipa));
 });
 
 test("California stays enabled when an unsupported presentation-form mark follows English", async () => {
@@ -198,8 +212,7 @@ test("Speak normalizes Arabic decimal and question punctuation for the selected 
   expect(speakPhrases("\u{0663}\u{066B}\u{0660}\u{0665}", "fi")).toEqual(finnishPhrases("3,05"));
   expect(speakPhrases("\u{0661}\u{066C}\u{0662}\u{0663}\u{0664}", "fi")).toEqual(finnishPhrases("1234"));
   const question = speakPhrases("\u{0661}\u{0662}\u{061F}", "fi")[0];
-  expect(question.intonation).toBe("question");
-  expect(question.pause).toBe(0.35);
+  expect(question).toEqual(speakPhrases("12?", "fi")[0]);
 });
 
 test("Arabic stays inside Speak's whole phrase, keeping pinyin, question and Latin routing", () => {

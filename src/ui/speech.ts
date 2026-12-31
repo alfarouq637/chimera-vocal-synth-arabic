@@ -145,7 +145,8 @@ export async function speakText(text: string, o: { ipa: boolean; california?: bo
     phrases = readText(text, lang, o.dialect, o.arabicDialect);
   }
   if (!phrases.length) return null;
-  return speakPhrases(phrases, { ...o, englishSpeech: o.ipa || (!mandarin && (lang === "en" || lang === "ar")), lang });
+  const hasArabic = !o.ipa && hasArabicText(text);
+  return speakPhrases(phrases, { ...o, englishSpeech: o.ipa || (!mandarin && !hasArabic && (lang === "en" || lang === "ar")), lang });
 }
 
 /** The player stops speech (Stop, the tab, the body): what is being said, and text still waiting. */

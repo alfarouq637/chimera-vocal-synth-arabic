@@ -122,6 +122,7 @@ fn fold(c: char, mut put: impl FnMut(char)) -> bool {
         '\u{FB8A}' | '\u{FB8B}' => put('ژ'),
         '\u{FB92}'..='\u{FB95}' => put('گ'),
         '\u{FDF2}' => "الله".chars().for_each(put),
+        '\u{FDF4}' => "محمد".chars().for_each(put),
         '\u{FE70}' | '\u{FE71}' => put(FATHATAN),
         '\u{FE72}' => put(DAMMATAN),
         '\u{FE74}' => put(KASRATAN),
@@ -130,10 +131,12 @@ fn fold(c: char, mut put: impl FnMut(char)) -> bool {
         '\u{FE7A}' | '\u{FE7B}' => put(KASRA),
         '\u{FE7C}' | '\u{FE7D}' => put(SHADDA),
         '\u{FE7E}' | '\u{FE7F}' => put(SUKUN),
-        '\u{FC60}' => {
-            put(SHADDA);
-            put(FATHA);
-        }
+        '\u{FC5E}' => { put(SHADDA); put(DAMMATAN); }
+        '\u{FC5F}' => { put(SHADDA); put(KASRATAN); }
+        '\u{FC60}' => { put(SHADDA); put(FATHA); }
+        '\u{FC61}' => { put(SHADDA); put(DAMMA); }
+        '\u{FC62}' => { put(SHADDA); put(KASRA); }
+        '\u{FC63}' => { put(SHADDA); put(DAGGER_ALIF); }
         '\u{FE80}'..='\u{FEF4}' => {
             let mut at = 0xFE80;
             for &(letter, forms) in FORMS_B {
@@ -1516,5 +1519,26 @@ mod tests {
         for &(key, _, silent) in SPELLINGS {
             assert!(silent.is_none_or(|i| i < key.chars().count()), "{key}");
         }
+    }
+
+    #[test]
+    fn pasted_shadda_marks_and_muhammad_ligature_keep_their_letters() {
+        for (ligature, mark) in [
+            ('\u{FC5E}', '\u{064C}'),
+            ('\u{FC5F}', '\u{064D}'),
+            ('\u{FC60}', '\u{064E}'),
+            ('\u{FC61}', '\u{064F}'),
+            ('\u{FC62}', '\u{0650}'),
+            ('\u{FC63}', '\u{0670}'),
+        ] {
+            let pasted = format!("\u{0628}{ligature}");
+            let typed = format!("\u{0628}{mark}\u{0651}");
+            assert_eq!(word_segments(&pasted, ArabicDialect::Msa), word_segments(&typed, ArabicDialect::Msa), "U+{:04X}", ligature as u32);
+        }
+
+        assert!(has_readable_word("\u{FDF4}"));
+        let ligature_name = word_segments("\u{FDF4}", ArabicDialect::Msa);
+        let spelled_name = word_segments("\u{0645}\u{062D}\u{0645}\u{062F}", ArabicDialect::Msa);
+        assert_eq!(ligature_name, spelled_name);
     }
 }
