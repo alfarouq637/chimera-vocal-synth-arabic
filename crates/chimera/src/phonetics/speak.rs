@@ -156,6 +156,12 @@ fn runs(text: &str, pinyin_line: bool) -> Vec<Run> {
             while j < cs.len() && route[j].is_none() && is_neutral(cs[j]) { j += 1; }
             let before = cs[..i].iter().rposition(|c| !c.is_whitespace()).and_then(|k| route[k]);
             let after = cs[j..].iter().position(|c| !c.is_whitespace()).and_then(|k| route[j+k]);
+            let parenthesized_latin_number = before == Some(Route::Arabic)
+                && after == Some(Route::Latin)
+                && i > 0
+                && cs[i - 1].is_whitespace()
+                && cs.get(j).is_some_and(|c| !c.is_whitespace());
+            let before = if parenthesized_latin_number { None } else { before };
             let touched = before.filter(|r| matches!(r, Route::Latin | Route::Arabic)).or_else(|| after.filter(|r| matches!(r, Route::Latin | Route::Arabic))).unwrap_or(Route::Mandarin);
             route[i..j].fill(Some(touched));
             i = j;
@@ -253,7 +259,8 @@ pub fn to_phrases(text: &str, lang: Lang, g2p: &EnglishG2P, es: &SpanishG2P, zh:
 }
 
 pub fn to_phrases_with_arabic_dialect(text: &str, lang: Lang, g2p: &EnglishG2P, es: &SpanishG2P, zh: &MandarinLexicon, arabic_dialect: ArabicDialect) -> Vec<Phrase> {
-    let text = normalize_digits(text);
+    let expanded = arabic::expand_phrase_ligatures(text);
+    let text = normalize_digits(&expanded);
     let has_arabic = arabic::has_readable_word(&text);
     let has_mandarin = is_mandarin_text(&text, lang);
     if !has_mandarin && !has_arabic {
@@ -525,6 +532,28 @@ mod tests {
         assert_eq!(signed[0].pause, 0.35);
         assert_eq!(signed[0].intonation, Intonation::Statement);
         assert!(signed.iter().flat_map(|p| p.words.iter()).any(|w| w == "miinus"));
+    }
+
+    #[test]
+    fn arabic_phrase_ligatures_are_expanded_before_speak_splits_runs() {
+        let (g2p, es, zh) = (EnglishG2P::default(), SpanishG2P::new(), MandarinLexicon::default());
+        let input = "قال ﷺ اليوم";
+        let expanded = arabic::expand_phrase_ligatures(input);
+        let got = to_phrases(input, Lang::Ar, &g2p, &es, &zh);
+        let expected = to_phrases(expanded.as_ref(), Lang::Ar, &g2p, &es, &zh);
+        assert_eq!(got, expected);
+        assert_eq!(got.len(), 1);
+        assert!(got[0].words.iter().any(|word| word == "اليوم"));
+        assert!(got[0].words.len() >= 6);
+    }
+
+    #[test]
+    fn finnish_minus_after_arabic_survives_parentheses() {
+        let (g2p, es, zh) = (EnglishG2P::default(), SpanishG2P::new(), MandarinLexicon::default());
+        let got = to_phrases("قال (−٣)", Lang::Fi, &g2p, &es, &zh);
+        assert_eq!(got.len(), 1);
+        assert!(got[0].words.iter().any(|word| word == "miinus"));
+        assert!(got[0].words.iter().any(|word| word == "kolme"));
     }
 
     #[test]

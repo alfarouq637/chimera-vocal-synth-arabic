@@ -579,12 +579,13 @@ pub fn lyrics_in_with_dialect(
         Lang::Fi => &Finnish,
         Lang::Es | Lang::En | Lang::Ar => &english,
     };
+    let expanded = super::arabic::expand_phrase_ligatures(text);
     let input = if lang == Lang::Fi {
-        super::finnish::normalize_nfc(text)
+        super::finnish::normalize_nfc(expanded.as_ref())
     } else if lang == Lang::Es {
-        super::spanish::normalize_spanish(text)
+        super::spanish::normalize_spanish(expanded.as_ref())
     } else {
-        std::borrow::Cow::Borrowed(text)
+        expanded
     };
     let mut out = match lang {
         Lang::Es => read_lyrics(&input, &[&Spanish(g2p), &Pinyin, &Korean, &Russian, &Japanese, &Mandarin(zh), &arabic]),

@@ -157,6 +157,41 @@ fn fold(c: char, mut put: impl FnMut(char)) -> bool {
     true
 }
 
+/// Expand Arabic phrase ligatures before routing text into words. Unlike a letter ligature,
+/// these characters stand for several spoken words and must be visible to phrase and lyric splitters.
+pub fn expand_phrase_ligatures(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text
+        .chars()
+        .any(|c| matches!(c as u32, 0xFDF0..=0xFDFA | 0xFDFB | 0xFDFD..=0xFDFF))
+    {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        out.push_str(match c {
+            '\u{FDF0}' => "صَلَّى",
+            '\u{FDF1}' => "قَالَ",
+            '\u{FDF2}' => "اللّٰهُ",
+            '\u{FDF3}' => "اللّٰهُ أَكْبَرُ",
+            '\u{FDF4}' => "مُحَمَّد",
+            '\u{FDF5}' | '\u{FDFA}' => "صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ",
+            '\u{FDF6}' => "رَسُول",
+            '\u{FDF7}' => "عَلَيْهِ",
+            '\u{FDF8}' => "وَسَلَّمَ",
+            '\u{FDF9}' => "صَلَّى",
+            '\u{FDFB}' => "جَلَّ جَلَالُهُ",
+            '\u{FDFD}' => "بِسْمِ اللّٰهِ الرَّحْمَٰنِ الرَّحِيمِ",
+            '\u{FDFE}' => "سُبْحَانَهُ وَتَعَالَىٰ",
+            '\u{FDFF}' => "عَزَّ وَجَلَّ",
+            _ => {
+                out.push(c);
+                continue;
+            }
+        });
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 /// A letter that can start an Arabic word (as typed: presentation forms and borrowed letters too).
 pub fn is_letter(c: char) -> bool {
     let mut first = None;
@@ -1540,5 +1575,57 @@ mod tests {
         let ligature_name = word_segments("\u{FDF4}", ArabicDialect::Msa);
         let spelled_name = word_segments("\u{0645}\u{062D}\u{0645}\u{062F}", ArabicDialect::Msa);
         assert_eq!(ligature_name, spelled_name);
+    }
+
+    #[test]
+    fn phrase_ligatures_expand_to_vowelled_arabic_before_routing() {
+        for (ligature, expected) in [
+            ('\u{FDF0}', "صَلَّى"),
+            ('\u{FDF1}', "قَالَ"),
+            ('\u{FDF2}', "اللّٰهُ"),
+            ('\u{FDF3}', "اللّٰهُ أَكْبَرُ"),
+            ('\u{FDF4}', "مُحَمَّد"),
+            ('\u{FDF5}', "صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ"),
+            ('\u{FDF6}', "رَسُول"),
+            ('\u{FDF7}', "عَلَيْهِ"),
+            ('\u{FDF8}', "وَسَلَّمَ"),
+            ('\u{FDF9}', "صَلَّى"),
+            ('\u{FDFA}', "صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ"),
+            ('\u{FDFB}', "جَلَّ جَلَالُهُ"),
+            ('\u{FDFD}', "بِسْمِ اللّٰهِ الرَّحْمَٰنِ الرَّحِيمِ"),
+            ('\u{FDFE}', "سُبْحَانَهُ وَتَعَالَىٰ"),
+            ('\u{FDFF}', "عَزَّ وَجَلَّ"),
+        ] {
+            assert_eq!(
+                expand_phrase_ligatures(&ligature.to_string()).as_ref(),
+                expected,
+                "U+{:04X}",
+                ligature as u32
+            );
+        }
+    }
+
+    #[test]
+    fn sing_routes_phrase_ligatures_as_their_spoken_words() {
+        let g2p = EnglishG2P::default();
+        let zh = super::super::mandarin::MandarinLexicon::new();
+        let input = "قال ﷺ اليوم";
+        let expanded = expand_phrase_ligatures(input);
+        let got = super::super::syllables::lyrics_in_with_dialect(
+            input,
+            &g2p,
+            &zh,
+            super::super::syllables::Lang::Ar,
+            ArabicDialect::Msa,
+        );
+        let expected = super::super::syllables::lyrics_in_with_dialect(
+            expanded.as_ref(),
+            &g2p,
+            &zh,
+            super::super::syllables::Lang::Ar,
+            ArabicDialect::Msa,
+        );
+        assert_eq!(got, expected);
+        assert!(got.len() > word_segments("قال", ArabicDialect::Msa).len());
     }
 }

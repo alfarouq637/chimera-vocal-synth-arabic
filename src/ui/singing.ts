@@ -449,8 +449,8 @@ export async function playTune(id: string, body: BodyMix, ready?: () => Promise<
   stopSinging();
   const token = demoToken;
   await ready?.();
-  // Turkish reads by rule: no English dictionary to wait for
-  if (useSing.getState().lang === "en")
+  // Arabic can contain English words; wait for their dictionary before planning the first play.
+  if (["en", "ar"].includes(useSing.getState().lang))
     try {
       await g2p.load();
     } catch {

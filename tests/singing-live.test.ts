@@ -334,6 +334,45 @@ describe("Sing mode, live keys", () => {
     sing().setLyrics("Hello there");
   });
 
+  test("first Arabic mixed-script play waits for the English dictionary", async () => {
+    const { g2p } = await import("../src/ui/speech.ts");
+    const load = g2p.load;
+    const schedule = engineStub.schedule as typeof fakeEngine.schedule;
+    const dictionary = gunzipSync(readFileSync(new URL("../public/data/cmudict.txt.gz", import.meta.url))).toString();
+    let finish!: () => void;
+    let requests = 0;
+    let scheduled = false;
+    const waiting = new Promise<void>((resolve) => (finish = resolve));
+    g2p.load = async () => {
+      requests++;
+      await waiting;
+      g2p.setDictionaryText(dictionary);
+    };
+    engineStub.schedule = (plan: { gestures: Gesture[] }) => {
+      expect(g2p.loaded).toBe(true);
+      scheduled = true;
+      return schedule(plan);
+    };
+    try {
+      const sing = useSing.getState;
+      sing().setTune("joyful");
+      sing().setLang("ar");
+      sing().setLyrics("one سَلَام");
+      const playing = playTune("joyful", MALE, () => Promise.resolve());
+      await Promise.resolve();
+      expect(requests).toBe(1);
+      expect(scheduled).toBe(false);
+      finish();
+      expect(await playing).toBe(true);
+      expect(scheduled).toBe(true);
+      stopSinging();
+    } finally {
+      finish();
+      g2p.load = load;
+      engineStub.schedule = schedule;
+    }
+  });
+
   test("the Tune menu lists the moods, then every song under its language; a Latin-script song sets EN/TR/ES/FI, another script leaves it", async () => {
     const { TUNES, TUNE_MENU, SONG_LANG, isLatin } = await import("../src/song/tunes.ts");
     const { DEMO_SONGS } = await import("../src/wasm/engine.ts");
